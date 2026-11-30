@@ -206,10 +206,47 @@
         "data": {
           "resolution": "Camera Resolution",
           "snapshot_enable": "Snapshot Enable",
-          "snapshot_interval": "Snapshot Cache Expires(seconds)"
+          "snapshot_interval": "Snapshot Cache Expires(seconds)",
+          "talk_venv_path": "TALK virtual environment path (optional override; empty uses Home Assistant's own Python)"
         },
         "description": "Amend your options.",
         "title": "Integration Options"
+      }
+    }
+  },
+  "services": {
+    "talk": {
+      "name": "Two-way talk",
+      "description": "Send a tone or media file; transport results do not establish audibility.",
+      "fields": {
+        "tone": {
+          "name": "Tone",
+          "description": "Generate a sine tone. Provide either a tone or a media file, not both."
+        },
+        "hz": {
+          "name": "Tone frequency",
+          "description": "Sine frequency in Hz, below 24000. Tone only."
+        },
+        "level": {
+          "name": "Tone level",
+          "description": "Amplitude as a fraction of full scale, greater than 0 and at most 1. Tone only."
+        },
+        "length": {
+          "name": "Tone length",
+          "description": "Tone duration in seconds. Tone only."
+        },
+        "media_file": {
+          "name": "Media file",
+          "description": "Path to a file HA can read, under the configuration directory or an allowlist_external_dirs entry. Any format PyAV can decode."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Seconds of the media file to send. Omit to send the whole file. Media only."
+        },
+        "use_two_way": {
+          "name": "Two-way control policy",
+          "description": "Keep camera listening enabled while transmitting. Does not change the camera intercom setting."
+        }
       }
     }
   }

@@ -112,6 +112,20 @@ class SwitchBotKVSCameraEntity(SwitchBotKVSEntity, CameraEntity):
         self.entity_id = f"camera.switchbot_camera_{device.device_mac.lower()}"
         self.unique_id = f"camera.switchbot_camera_{device.device_mac}"
 
+    async def async_added_to_hass(self) -> None:
+        """Expose the loaded entity as an explicit TALK target."""
+        await super().async_added_to_hass()
+        from .talk_service import async_register
+
+        async_register(self.hass).cameras[self.entity_id] = self
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Cancel an owned TALK before removing the entity."""
+        from .talk_service import async_register
+
+        await async_register(self.hass).remove(self)
+        await super().async_will_remove_from_hass()
+
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None
     ) -> bytes | None:

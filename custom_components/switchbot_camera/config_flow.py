@@ -239,6 +239,9 @@ class OptionsFlowHandler(OptionsFlow):
                 vol.Required(
                     SNAPSHOT_ENABLE, default=self.options.get(SNAPSHOT_ENABLE, False)
                 ): bool,
+                vol.Optional(
+                    "talk_venv_path", default=self.options.get("talk_venv_path", "")
+                ): str,
                 vol.Required(
                     SNAPSHOT_INTERVAL,
                     default=self.options.get(SNAPSHOT_INTERVAL, 120),

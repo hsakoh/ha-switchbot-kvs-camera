@@ -161,3 +161,149 @@ The following features are not currently implemented. Pull requests are welcome:
   | Snapshot Cache Expires | Regardless of the card update frequency, the component internally caches snapshots and responds.<br>Specify the cache duration in seconds.                                             |
 
 ![image](_images/01.png)
+
+## Two-way talk (TALK)
+
+This integration provides the `switchbot_camera.talk` service and the
+`switchbot_camera_talk_result` event. It does not add a button, change camera
+volume or intercom settings, or change the existing go2rtc video path.
+TALK is experimental and firmware-dependent. It has been validated on the
+**Outdoor Pan/Tilt Cam 3K** (W1156000) only; the service is available on every
+camera entity, but other models are untested and may not play audio.
+
+### Requirements and isolation
+
+The existing integration account, token refresh, discovered device metadata and
+normalized login identity are reused. TALK requests temporary native AWS
+credentials with `awsCredentials/getForDevice`; it deliberately does not fall
+back to `connectAsViewer` or channel-name discovery. Credentials and signed URLs
+stay in memory and cross an anonymous stdin pipe, never command arguments or
+files. No separate account, phone, credential manager or microphone is needed.
+
+TALK needs **aiortc 1.17.0**, which is declared in the integration manifest, so
+Home Assistant installs it like any other requirement. PyAV is **not** declared:
+the worker uses whatever `av` Home Assistant itself ships (aiortc 1.17 accepts
+`av>=14,<20`; HA 2026.9 pins av 17.0.1, current HA dev pins av 19.0.2). The legacy
+DCEP shim uses aiortc 1.17.0 private interfaces and refuses other versions.
+Native AAC comes from PyAV; no libfaac/libfdk encoder is needed.
+
+The worker still runs as a **separate process** (HA's own interpreter,
+`sys.executable`): it patches aiortc internals and codec tables process-wide, and a
+native crash must not take Home Assistant down. HA never imports the worker modules.
+No manual setup is required.
+
+The **TALK virtual environment path** option is an optional override for
+installations that want a separately managed environment (for example
+`/config/talk-venv`, the directory rather than its Python executable). Build it
+inside the same container/architecture as HA:
+
+```sh
+docker exec homeassistant uv venv --python /usr/local/bin/python /config/talk-venv
+docker exec homeassistant uv pip install --python /config/talk-venv/bin/python --index-strategy unsafe-best-match -r /config/custom_components/switchbot_camera/talk/requirements.txt av
+```
+
+The signaling adapter imports `RTCIceServer` directly from aiortc, rather than
+relying on a re-export from the candidate helper.
+
+### Usage
+
+Target exactly one camera entity or its HA device ID. Supply exactly one source:
+`tone: beep`, or `media_file` naming a local file. A tone takes `hz` (default
+700), `level` (default 1.0, full scale) and `length` (default 4.8 seconds). A
+media file takes an optional `duration`; omit it to send the whole file.
+`use_two_way` defaults to true. False chooses half-duplex ON control; it is not a
+persistent camera mode setting. Do not run a native app TALK session at the same
+time.
+
+```yaml
+action: switchbot_camera.talk
+target:
+  entity_id: camera.your_camera
+data:
+  tone: beep
+  length: 4.8
+  use_two_way: true
+response_variable: talk_result
+```
+
+For a file, replace the tone fields with `media_file: talk/announcement.wav`.
+Relative paths are resolved under HA's configuration directory. Absolute paths
+and symlink targets must be under the configuration directory or an
+`allowlist_external_dirs` entry; HA enforces this with `is_allowed_path` after
+resolving symlinks. The file is decoded by the TALK helper with PyAV, so any
+format that PyAV can read works (WAV, MP3, FLAC and others); the helper resamples
+to 48 kHz mono. Prefer `config/talk` for private audio: files under `config/www`
+may be served publicly by HA. No audio is played locally or recorded from a
+microphone.
+
+### Results and validation
+
+The optional service response and `switchbot_camera_talk_result` event contain
+`entity_id`, `audio_sent`, `on_sack`, `off_sack`, `ack`, `outcome` and
+`acoustic: UNKNOWN`. Setup/worker errors may add a fixed `error` code.
+Failures also include bounded `error_code`, `error_type`, and `error_message`
+when available, and the same sanitized summary is logged by HA. Exception
+messages use a fixed public vocabulary, never raw SDK/exception text, signed
+URLs, credentials or SDP. Worker stdout is JSON-only; raw worker stderr is not
+persisted or forwarded. `AWS_WSS_FAILURE` + `AttributeError`, for example,
+identifies a missing runtime attribute at the signaling boundary.
+
+- `audio_sent`: real outbound audio RTP sender statistics advanced, not merely a
+  local pre-SRTP send hook or queued PCM.
+- `on_sack` / `off_sack`: authenticated SCTP SACK delivered the exact current
+  association's audioTrack ON/OFF text. Local send is not SACK delivery.
+- `ack`: integer application reply codes whose type and identifier match this
+  session. Empty means not observed; code semantics are undocumented. Neither
+  an application reply nor SACK establishes successful decoding or audibility.
+- `VALID`: audio was sent, the entire admitted PCM budget was emitted, and both
+  real ON and OFF SACKs were observed without an execution failure.
+- `STALLED`: a timeout or incomplete transport/audio/control sequence. It is not
+  an acoustic negative.
+- `FAILED`: invalid configuration, local dependency, signaling or execution
+  failure. Invalid schema/target/permission requests are rejected before running.
+
+Only one TALK can run per physical camera; concurrent calls return `FAILED`
+with `CAMERA_BUSY` rather than queueing. Entity unload cancels its owned worker.
+Startup and the ON-SACK gate are finite. The session ends at a cutoff derived
+from the decoded audio length plus fixed readiness and cleanup allowances; there
+is no outer timer cutting audio short. Cleanup disables PCM before OFF and waits finitely for real OFF SACK
+before closing the peer. Cancellation sends SIGTERM for cooperative cleanup,
+then kills/reaps an unresponsive helper after 15 seconds. A network loss can
+prevent remote OFF delivery; this is never reported as acknowledged silence.
+
+About **40% of observed sessions stalled**, sometimes after DCEP OPEN delivery.
+If `STALLED`, retry the identical request **once** after completion. There is no
+automatic retry, so an automation cannot accidentally repeat audible audio.
+`VALID` is transport validation only. Acoustic validation requires an independent,
+fully covered receiver measurement; this service never claims the camera was
+audible and does not change its volume.
+
+### Native profile
+
+The AAC/SDP profile comes from native-app capture and comparison, not from an
+assumption that the camera implements generic AAC-hbr: audio PT96 `AAC/16000`,
+no AAC fmtp, sendrecv, the native codec list, video H264127 first, SHA256-only
+wire fingerprint, raw AAC-LC mono 16 kHz at 10 kb/s, timestamp increments of
+1024 and RTP marker only on the first packet. PCM starts after real ON SACK plus
+a 300 ms settle period. The legacy KVS DCEP shim labels its local opening as
+`legacy_assumed_open` only after delivery of our exact OPEN; it never fabricates
+a remote DCEP ACK. Answer compatibility derives omitted transport attributes
+only from an explicit, consistent BUNDLE in that same answer and retains DTLS
+fingerprint verification; conflicts are refused. Native-app observations
+describe interoperability, not vendor support.
+
+### Development checks
+
+```sh
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements-test.txt
+.venv/bin/python -m pytest -q
+# Optional real codec + authenticated localhost SRTP coverage:
+.venv/bin/python -m pip install -r custom_components/switchbot_camera/talk/requirements.txt
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check custom_components/switchbot_camera/talk custom_components/switchbot_camera/talk_service.py tests
+.venv/bin/ruff format --check custom_components/switchbot_camera/talk custom_components/switchbot_camera/talk_service.py tests
+```
+
+Tests run without a Home Assistant runtime; codec tests use `importorskip` when
+aiortc/av are absent. The loopback test denies non-localhost socket traffic.

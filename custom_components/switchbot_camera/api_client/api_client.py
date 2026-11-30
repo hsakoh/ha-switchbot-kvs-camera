@@ -9,7 +9,7 @@ import logging
 import time
 from typing import Any
 
-from aiohttp import ClientSession
+from aiohttp import ClientSession, ClientTimeout
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.serialization import pkcs12
 
@@ -428,6 +428,60 @@ class SwitchBotApiClient:
                     remote.__dict__.update(remoteDict)
                     remotes.append(remote)
         return Devices(devices, remotes)
+
+    async def get_talk_session(self, device: Device) -> dict[str, Any]:
+        """Get native TALK credentials with the existing authenticated session.
+
+        Do not use connectAsViewer/describe fallback or log this response. The
+        native app uses the same login identity for uuid and the WSS client ID.
+        """
+        from uuid import uuid4
+        from ..client_identity import kvs_identifier
+
+        await self.check_token_refresh()
+        if self.api_credential is None or not self.api_credential.wonderlab_endpoint or not self.device_id:
+            raise ApiError("TALK_AUTH_MISSING")
+        identity = normalize_device_id(self.device_id)
+        channel = device.device_detail.channelARN
+        region = device.device_detail.awsRegion
+        if not channel or not device.groupID:
+            raise ApiError("TALK_METADATA_MISSING")
+        region = region or channel.split(":")[3]
+        headers = {
+            "Content-Type": "application/json",
+            "authorization": self.api_credential.access_token,
+            "uuid": identity,
+            "requestID": str(uuid4()),
+            "appVersion": "10.11",
+            "versionFlag": "10.11",
+        }
+        url = self.api_credential.wonderlab_endpoint.rstrip("/") + "/homepage/v1/awsCredentials/getForDevice"
+        async with self._session.post(
+            url, headers=headers,
+            json={"deviceID": device.device_mac.replace(":", "").upper(), "groupID": device.groupID},
+            allow_redirects=False, timeout=ClientTimeout(total=8),
+        ) as response:
+            if response.status != 200:
+                raise ApiError("TALK_CREDENTIAL_REJECTED")
+            raw = bytearray()
+            async for chunk in response.content.iter_chunked(16384):
+                raw.extend(chunk)
+                if len(raw) > 524288:
+                    raise ApiError("TALK_CREDENTIAL_TOO_LARGE")
+            result = json.loads(raw)
+        if result.get("statusCode", result.get("resultCode")) not in (100, 200):
+            raise ApiError("TALK_CREDENTIAL_REJECTED")
+        body = result.get("body", result.get("data"))
+        if not isinstance(body, dict) or not all(
+            isinstance(body.get(k), str) and body[k]
+            for k in ("accessKeyId", "secretAccessKey", "sessionToken")
+        ) or type(body.get("expiration")) is not int:
+            raise ApiError("TALK_CREDENTIAL_SCHEMA")
+        return {
+            "credentials": {k: body[k] for k in ("accessKeyId", "secretAccessKey", "sessionToken", "expiration")},
+            "metadata": {"channelARN": channel, "awsRegion": region},
+            "cid": kvs_identifier(device.device_mac.replace(":", ""), identity),
+        }
 
     async def connect_as_viewer(self, device_id_list: list[str]) -> KvsCredential:
         """Get kvs credential."""
