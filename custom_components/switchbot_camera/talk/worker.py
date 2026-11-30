@@ -105,7 +105,7 @@ def pcm_source(request):
 async def run(request):
     import aiortc
 
-    if aiortc.__version__ != "1.15.0":
+    if aiortc.__version__ != "1.17.0":
         raise ValueError("LEGACY_UNSUPPORTED_AIORTC_VERSION")
     import aiohttp
     import boto3

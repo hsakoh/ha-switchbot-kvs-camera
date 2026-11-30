@@ -115,7 +115,7 @@ class PCMSource(AudioStreamTrack):
 
 
 def attach_first_packet_marker(sender, state):
-    """Experimental aiortc 1.15.0 owned-instance, plaintext audio-RTP policy.
+    """Experimental aiortc 1.17.0 owned-instance, plaintext audio-RTP policy.
 
     Only the marker bit changes; the original DTLS method still protects SRTP.
     RTCP, other SSRCs and every other byte pass through unchanged.
@@ -123,7 +123,7 @@ def attach_first_packet_marker(sender, state):
     import aiortc
     from aiortc.rtp import is_rtcp
 
-    if aiortc.__version__ != "1.15.0" or sender.kind != "audio":
+    if aiortc.__version__ != "1.17.0" or sender.kind != "audio":
         raise ValueError("MARKER_UNSUPPORTED_SENDER_OR_VERSION")
     transport = sender.transport
     original = transport._send_rtp

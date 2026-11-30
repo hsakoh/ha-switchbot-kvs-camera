@@ -106,10 +106,10 @@ def attach_pacing(sender, state):
     origin = time.monotonic()
     previous = None
 
-    async def next_frame(codec):
+    async def next_frame(codec, *args):  # aiortc 1.17 also passes the track
         nonlocal next_at, previous
         evidence["payload_type"] = codec.payloadType
-        frame = await original(codec)
+        frame = await original(codec, *args)
         if frame is not None:
             now = time.monotonic()
             if next_at is not None:

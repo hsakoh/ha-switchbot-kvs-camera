@@ -1,4 +1,4 @@
-"""Owned aiortc 1.15 legacy-KVS adapter, not a fabricated remote DCEP ACK.
+"""Owned aiortc 1.17 legacy-KVS adapter, not a fabricated remote DCEP ACK.
 
 KVS C v1.12 Sctp.c handleDcepPacket opens channels without sending ACK.
 Only authenticated SCTP delivery of this exact reliable OPEN permits the local
@@ -32,7 +32,7 @@ def attach(sctp, channel, state, started, owner_active):
     }
     # Refuse before reading or replacing any private SCTP interface.
     try:
-        supported = importlib.metadata.version("aiortc") == "1.15.0"
+        supported = importlib.metadata.version("aiortc") == "1.17.0"
     except importlib.metadata.PackageNotFoundError:
         supported = False
     if not supported:

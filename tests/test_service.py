@@ -168,3 +168,13 @@ def test_worker_real_subprocess_refuses_conflicting_sources():
         "error_type": "MultipleInvalid",
         "error_message": "invalid worker input",
     }
+
+
+def test_worker_defaults_to_ha_interpreter_and_venv_overrides(service_module):
+    # No venv: HA's own interpreter (aiortc via manifest, av via HA's pin).
+    assert service_module.worker_python("") == sys.executable
+    assert service_module.worker_python("/config/talk-venv") == (
+        "/config/talk-venv/bin/python"
+    )
+    with pytest.raises(RuntimeError):
+        service_module.worker_python("relative/venv")

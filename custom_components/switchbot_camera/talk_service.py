@@ -5,6 +5,7 @@ import contextlib
 import json
 import logging
 import os
+import sys
 from pathlib import Path
 
 from homeassistant.auth.permissions.const import POLICY_CONTROL
@@ -24,6 +25,20 @@ from .talk.model import (
 EVENT = "switchbot_camera_talk_result"
 OPTION = "talk_venv_path"
 LOGGER = logging.getLogger(__name__)
+
+
+def worker_python(venv):
+    """HA's own interpreter by default; an explicit venv path overrides it.
+
+    aiortc comes from the manifest requirements, av from HA's own pin. The worker
+    still runs in a separate process: it patches aiortc internals and codec
+    tables process-wide, and a native crash must not take HA down.
+    """
+    if not venv:
+        return sys.executable
+    if not Path(venv).is_absolute():
+        raise HomeAssistantError("Configure an absolute TALK virtual environment path")
+    return str(Path(venv) / "bin" / "python")
 
 
 class TalkService:
@@ -110,12 +125,7 @@ class TalkService:
 
     async def invoke(self, camera, data):
         entry = camera.coordinator.config_entry
-        venv = entry.options.get(OPTION, "")
-        if not venv or not Path(venv).is_absolute():
-            raise HomeAssistantError(
-                "Configure an absolute TALK virtual environment path"
-            )
-        python = str(Path(venv) / "bin" / "python")
+        python = worker_python(entry.options.get(OPTION, ""))
         payload = {
             k: data[k]
             for k in ("use_two_way", "tone", "hz", "level", "length", "duration")

@@ -207,7 +207,7 @@
           "resolution": "解像度",
           "snapshot_enable": "スナップショット表示",
           "snapshot_interval": "スナップショットのキャッシュ期間(秒)",
-          "talk_venv_path": "TALK 仮想環境のパス（任意）"
+          "talk_venv_path": "TALK 仮想環境のパス（任意。空欄なら Home Assistant 本体の Python を使用）"
         },
         "description": "オプションを設定してください",
         "title": "統合のオプション"

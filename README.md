@@ -180,41 +180,28 @@ back to `connectAsViewer` or channel-name discovery. Credentials and signed URLs
 stay in memory and cross an anonymous stdin pipe, never command arguments or
 files. No separate account, phone, credential manager or microphone is needed.
 
-TALK runs in a dedicated Python virtual environment (tested on Python 3.13 and
-HAOS Core Python 3.14.6 / aarch64 Alpine). The legacy DCEP shim
-uses aiortc **1.15.0** private interfaces and refuses other versions. The tested
-runtime uses **av 17.0.0** (within aiortc 1.15.0's declared `av<18` range).
-HA Core's upstream `stream` manifest currently pins
-**av 19.0.0**, so adding these requirements to the integration manifest would
-risk breaking Core's resolver or media stack. The main manifest is unchanged;
-HA never imports aiortc/av from the TALK worker. See
-[Core stream requirements](https://github.com/home-assistant/core/blob/dev/homeassistant/components/stream/manifest.json).
+TALK needs **aiortc 1.17.0**, which is declared in the integration manifest, so
+Home Assistant installs it like any other requirement. PyAV is **not** declared:
+the worker uses whatever `av` Home Assistant itself ships (aiortc 1.17 accepts
+`av>=14,<20`; HA 2026.9 pins av 17.0.1, current HA dev pins av 19.0.2). The legacy
+DCEP shim uses aiortc 1.17.0 private interfaces and refuses other versions.
+Native AAC comes from PyAV; no libfaac/libfdk encoder is needed.
 
-Create the helper environment **inside the same host/container filesystem and
-architecture as HA**, without changing HA's Python environment:
+The worker still runs as a **separate process** (HA's own interpreter,
+`sys.executable`): it patches aiortc internals and codec tables process-wide, and a
+native crash must not take Home Assistant down. HA never imports the worker modules.
+No manual setup is required.
 
-```sh
-python3.13 -m venv /config/talk-venv
-/config/talk-venv/bin/python -m pip install -r /config/custom_components/switchbot_camera/talk/requirements.txt
-```
-
-Set the integration option **TALK virtual environment path** to
-`/config/talk-venv` (the directory, not its Python executable). An empty option
-leaves video working but TALK returns `FAILED`. HA OS users need a separately
-provisioned environment visible inside Core; a venv created on an unrelated host
-or add-on is not sufficient. Automatic environment installation is not provided.
-For HAOS, create it using Core's own interpreter, for example from an SSH app
-with Docker access:
+The **TALK virtual environment path** option is an optional override for
+installations that want a separately managed environment (for example
+`/config/talk-venv`, the directory rather than its Python executable). Build it
+inside the same container/architecture as HA:
 
 ```sh
 docker exec homeassistant uv venv --python /usr/local/bin/python /config/talk-venv
-docker exec homeassistant uv pip install --python /config/talk-venv/bin/python --index-strategy unsafe-best-match -r /config/custom_components/switchbot_camera/talk/requirements.txt
-docker exec homeassistant /config/talk-venv/bin/python -c 'import aiortc,av,pylibsrtp,cryptography,ssl; print(av.Codec("aac", "w"))'
+docker exec homeassistant uv pip install --python /config/talk-venv/bin/python --index-strategy unsafe-best-match -r /config/custom_components/switchbot_camera/talk/requirements.txt av
 ```
 
-The index strategy permits the pinned packages from PyPI when HA's trusted
-additional wheel index has only other versions. Native AAC is provided by PyAV;
-no libfaac/libfdk encoder or changes to Core's own packages are needed.
 The signaling adapter imports `RTCIceServer` directly from aiortc, rather than
 relying on a re-export from the candidate helper.
 

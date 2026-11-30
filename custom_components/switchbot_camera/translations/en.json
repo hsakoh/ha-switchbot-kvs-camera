@@ -207,7 +207,7 @@
           "resolution": "Camera Resolution",
           "snapshot_enable": "Snapshot Enable",
           "snapshot_interval": "Snapshot Cache Expires(seconds)",
-          "talk_venv_path": "TALK virtual environment path (optional)"
+          "talk_venv_path": "TALK virtual environment path (optional override; empty uses Home Assistant's own Python)"
         },
         "description": "Amend your options.",
         "title": "Integration Options"
