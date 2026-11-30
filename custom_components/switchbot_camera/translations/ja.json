@@ -206,10 +206,47 @@
         "data": {
           "resolution": "解像度",
           "snapshot_enable": "スナップショット表示",
-          "snapshot_interval": "スナップショットのキャッシュ期間(秒)"
+          "snapshot_interval": "スナップショットのキャッシュ期間(秒)",
+          "talk_venv_path": "TALK 仮想環境のパス（任意）"
         },
         "description": "オプションを設定してください",
         "title": "統合のオプション"
+      }
+    }
+  },
+  "services": {
+    "talk": {
+      "name": "双方向通話",
+      "description": "トーンまたはメディアファイルを送信します。転送結果は実際の発音を保証しません。",
+      "fields": {
+        "tone": {
+          "name": "トーン",
+          "description": "正弦波トーンを生成します。トーンとメディアファイルは同時に指定できません。"
+        },
+        "hz": {
+          "name": "トーン周波数",
+          "description": "正弦波の周波数 (Hz)。24000 未満。トーンのみ。"
+        },
+        "level": {
+          "name": "トーンの音量",
+          "description": "フルスケールに対する振幅比。0 より大きく 1 以下。トーンのみ。"
+        },
+        "length": {
+          "name": "トーンの長さ",
+          "description": "トーンの長さ (秒)。トーンのみ。"
+        },
+        "media_file": {
+          "name": "メディアファイル",
+          "description": "HA が読み取れるファイルのパス。設定ディレクトリまたは allowlist_external_dirs 内。PyAV が復号できる形式なら何でも使えます。"
+        },
+        "duration": {
+          "name": "再生時間",
+          "description": "メディアファイルの送信秒数。省略するとファイル全体を送信します。メディアのみ。"
+        },
+        "use_two_way": {
+          "name": "双方向制御ポリシー",
+          "description": "送信中もカメラの聴取を有効に保ちます。カメラのインターコム設定は変更しません。"
+        }
       }
     }
   }
