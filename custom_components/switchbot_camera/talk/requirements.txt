@@ -1,0 +1,5 @@
+aiortc==1.15.0
+av==17.0.0
+aiohttp>=3.11,<4
+boto3>=1.34.131,<2
+voluptuous==0.15.2
